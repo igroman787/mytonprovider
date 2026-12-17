@@ -123,7 +123,7 @@ class Module():
 		test_file = f"{test_path}/test.img"
 
 		fio_args = ["fio", "--name=test", f"--filename={test_file}", "--runtime=15", "--blocksize=4k",
-			"--ioengine=libaio", "--direct=1", "--size=4G", "--randrepeat=1", "--gtod_reduce=1"]
+			"--ioengine=libaio", "--direct=1", "--size=4G", "--randrepeat=1", "--gtod_reduce=1", "--thread"]
 		read_args = fio_args + ["--readwrite=randread"]
 		write_args = fio_args + ["--readwrite=randwrite"]
 		qd64_read_args = read_args + ["--iodepth=64"]
