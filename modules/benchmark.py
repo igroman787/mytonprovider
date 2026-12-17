@@ -46,8 +46,9 @@ class Module():
 
 	@publick
 	def run_benchmark(self, args):
-		if self.is_benchmark_done() and self.local.db.benchmark.disk != None and "--force" not in args:
-			benchmark = self.local.db.benchmark
+		benchmark = self.local.db.benchmark
+		has_result = self.is_benchmark_done() and benchmark.disk != None
+		if has_result and "--force" not in args:
 			print("last benchmark time:", timeago(benchmark.timestamp))
 			print()
 			disk = benchmark.disk
@@ -75,10 +76,12 @@ class Module():
 			raise Exception("ton-storage is not installed")
 		with filelock.FileLock(self.lock_path, timeout=0):
 			self.local.add_log(f"Benchmark is running, it may take about two minutes")
-			self.local.db.benchmark = Dict()
-			self.local.db.benchmark.timestamp = get_timestamp()
-			disk = self.disk_benchmark()
-			network = self.network_benchmark()
+			try:
+				disk = self.disk_benchmark()
+				network = self.network_benchmark()
+			except Exception:
+				self.save_benchmark(None, None)
+				raise
 			self.save_benchmark(disk, network)
 			return disk, network
 	#end define
@@ -107,17 +110,33 @@ class Module():
 
 	def save_benchmark(self, disk, network):
 		self.local.add_log("start save_benchmark function", "debug")
+		self.local.db.benchmark = Dict()
 		self.local.db.benchmark.disk = disk
 		self.local.db.benchmark.network = network
+		self.local.db.benchmark.timestamp = get_timestamp()
 	#end define
 
 	def network_benchmark(self):
+		try:
+			return self.do_network_benchmark()
+		except Exception as ex:
+			raise Exception(f"network benchmark failed: {ex}")
+	#end define
+
+	def do_network_benchmark(self):
 		self.local.add_log("start Speedtest network test", "debug")
 		result = Speedkit().run()
 		return Dict(result.to_dict())
 	#end define
 
 	def disk_benchmark(self):
+		try:
+			return self.do_disk_benchmark()
+		except Exception as ex:
+			raise Exception(f"disk benchmark failed: {ex}")
+	#end define
+
+	def do_disk_benchmark(self):
 		self.local.add_log("start disk_benchmark function", "debug")
 		test_path = self.local.db.ton_storage.storage_path
 		test_file = f"{test_path}/test.img"
