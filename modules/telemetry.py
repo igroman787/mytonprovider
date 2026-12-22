@@ -90,7 +90,7 @@ class Module():
 		self.send_telemetry(telemetry_data)
 		
 		benchmark = self.local.db.benchmark
-		if benchmark == None or benchmark.disk == None:
+		if benchmark == None or benchmark.disk == None or benchmark.network == None:
 			return
 		#end if
 

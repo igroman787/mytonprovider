@@ -47,7 +47,7 @@ class Module():
 	@publick
 	def run_benchmark(self, args):
 		benchmark = self.local.db.benchmark
-		has_result = self.is_benchmark_done() and benchmark.disk != None
+		has_result = self.is_benchmark_done() and benchmark.disk != None and benchmark.network != None
 		if has_result and "--force" not in args:
 			print("last benchmark time:", timeago(benchmark.timestamp))
 			print()
@@ -58,6 +58,8 @@ class Module():
 				disk, network = self.do_benchmark()
 			except filelock.Timeout:
 				color_print("{red}Benchmark is already running, try again later{endc}")
+				return
+			if disk == None or network == None:
 				return
 		table = list()
 		table += [["Test type", "Read speed", "Write speed", "Read iops", "Write iops"]]
@@ -76,12 +78,8 @@ class Module():
 			raise Exception("ton-storage is not installed")
 		with filelock.FileLock(self.lock_path, timeout=0):
 			self.local.add_log(f"Benchmark is running, it may take about two minutes")
-			try:
-				disk = self.disk_benchmark()
-				network = self.network_benchmark()
-			except Exception:
-				self.save_benchmark(None, None)
-				raise
+			disk = self.disk_benchmark()
+			network = self.network_benchmark()
 			self.save_benchmark(disk, network)
 			return disk, network
 	#end define
@@ -120,7 +118,8 @@ class Module():
 		try:
 			return self.do_network_benchmark()
 		except Exception as ex:
-			raise Exception(f"network benchmark failed: {ex}")
+			self.local.add_log(f"network benchmark failed: {ex}", "error")
+			return None
 	#end define
 
 	def do_network_benchmark(self):
@@ -133,7 +132,8 @@ class Module():
 		try:
 			return self.do_disk_benchmark()
 		except Exception as ex:
-			raise Exception(f"disk benchmark failed: {ex}")
+			self.local.add_log(f"disk benchmark failed: {ex}", "error")
+			return None
 	#end define
 
 	def do_disk_benchmark(self):
