@@ -41,18 +41,17 @@ def is_product_virtual():
 #end define
 
 def do_beacon_ping(host, count=3, timeout=5):
-	args = ['ping', '-c', str(count), '-W', str(timeout), host]
+	args = ['ping', '-c', str(count), '-w', str(timeout), host]
 	process = subprocess.run(
 		args,
 		stdin=subprocess.PIPE,
 		stdout=subprocess.PIPE,
 		stderr=subprocess.PIPE,
-		timeout=timeout
+		timeout=timeout +1
 	)
 	stdout = process.stdout.decode("utf-8")
-	stderr = process.stderr.decode("utf-8")
-	if process.returncode != 0:
-		raise Exception(f"do_beacon_ping error: {stderr}")
+	if "min/avg/max" not in stdout:
+		raise Exception(f"do_beacon_ping error: {host} is unreachable")
 	avg = stdout.split('\n')[-2].split('=')[1].split('/')[1]
 	return float(avg)
 #end define
@@ -70,7 +69,10 @@ def get_pings_values():
 
 	result = dict()
 	for host in checker_hosts:
-		result[host] = do_beacon_ping(host)
+		try:
+			result[host] = do_beacon_ping(host)
+		except Exception:
+			continue
 	return result
 #end define
 
