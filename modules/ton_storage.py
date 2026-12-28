@@ -69,6 +69,7 @@ class Module():
 				interval=600,
 			),
 		]
+		self.verify_fail_time = dict()
 	#end define
 
 	@publick
@@ -86,14 +87,18 @@ class Module():
 	#end define
 
 	def verify_daemon(self):
+		bag_id = None
 		try:
-			bag_id = self.get_next_bag_to_verify()
-			if bag_id is None:
+			bag = self.get_next_bag_to_verify()
+			if bag is None:
 				return
+			bag_id = bag.bag_id.upper()
 			self.local.add_log(f"Verifying BAG: {bag_id}", "debug")
-			result = self.do_verify_bag(bag_id)
+			result = self.do_verify_bag(bag)
 			self.save_verify_result(bag_id, result)
 		except Exception as ex:
+			if bag_id != None:
+				self.verify_fail_time[bag_id] = get_timestamp()
 			self.local.add_log(f"verify_daemon error: {ex}", "error")
 	#end define
 
@@ -270,6 +275,16 @@ class Module():
 		return result
 	#end define
 
+	def get_bag(self, bag_id):
+		api_data = self.get_api_data()
+		if api_data.bags == None:
+			return None
+		for bag in api_data.bags:
+			if bag.bag_id.upper() == bag_id:
+				return bag
+		return None
+	#end define
+
 	def get_bags_size(self, api_data, decimal_size, round_size):
 		if api_data.bags == None:
 			return 0
@@ -297,26 +312,29 @@ class Module():
 
 	def get_next_bag_to_verify(self):
 		api_data = self.get_api_data()
-		bags_list = self.get_bags_list(api_data)
-		if not bags_list:
+		if api_data.bags == None:
 			return None
 
 		bags_verify_state = self.get_bags_verify_state()
 		now = get_timestamp()
 
-		oldest_bag_id = None
+		oldest_bag = None
 		oldest_time = now
 
-		for bag_id in bags_list:
-			bag_id = bag_id.upper()
+		for bag in api_data.bags:
+			if not bag.completed:
+				continue
+			bag_id = bag.bag_id.upper()
+			if now - self.verify_fail_time.get(bag_id, 0) < 86400:
+				continue
 			last_verified = bags_verify_state.get(bag_id, 0)
 			# Проверяем, что с момента последней проверки прошло ≥ 30 дней
 			if now - last_verified >= 30 * 86400:
 				if last_verified < oldest_time:
 					oldest_time = last_verified
-					oldest_bag_id = bag_id
+					oldest_bag = bag
 
-		return oldest_bag_id
+		return oldest_bag
 	#end define
 
 	def get_bags_verify_state(self):
@@ -341,18 +359,19 @@ class Module():
 			self.local.add_log(f"BAG {bag_id} verification FAILED, redownload started", "warning")
 	#end define
 
-	def do_verify_bag(self, bag_id):
+	def do_verify_bag(self, bag):
 		api = self.local.db.ton_storage.api
 		api_url = f"http://{api.host}:{api.port}/api/v1/verify"
-		data = {"bag_id": bag_id}
-		resp = requests.post(api_url, json=data, timeout=60)
+		data = {"bag_id": bag.bag_id}
+		timeout = (bag.size //1024**3 +1) *300
+		resp = requests.post(api_url, json=data, timeout=timeout)
 		if resp.status_code != 200:
 			try:
 				resp_data = resp.json()
 				error = resp_data.get("error", "unknown error")
 			except:
 				error = resp.text
-			raise Exception(f"Failed to verify bag {bag_id}: HTTP {resp.status_code} ({error})")
+			raise Exception(f"Failed to verify bag {bag.bag_id}: HTTP {resp.status_code} ({error})")
 		result = resp.json()
 		return result.get("ok", False)
 	#end define
@@ -370,7 +389,11 @@ class Module():
 
 		color_print(f"Verifying BAG: {{yellow}}{bag_id}{{endc}}")
 		try:
-			result = self.do_verify_bag(bag_id)
+			bag = self.get_bag(bag_id)
+			if bag == None:
+				color_print("{red}Error: BAG not found{endc}")
+				return
+			result = self.do_verify_bag(bag)
 			self.save_verify_result(bag_id, result)
 			if result:
 				color_print("{green}BAG verified OK - files are intact{endc}")

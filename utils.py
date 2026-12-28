@@ -171,14 +171,12 @@ def get_check_update_status(module):
 #end define
 
 def run_subprocess(args, timeout):
-	is_shell = type(args) == str
 	process = subprocess.run(
 		args, 
 		stdin=subprocess.PIPE, 
 		stdout=subprocess.PIPE, 
 		stderr=subprocess.PIPE, 
-		timeout=timeout, 
-		shell=is_shell
+		timeout=timeout
 	)
 	stdout = process.stdout.decode("utf-8")
 	stderr = process.stderr.decode("utf-8")

@@ -270,11 +270,10 @@ class Module():
 		self.local.db.daily_statistics = daily_statistics
 
 		# delete old daily statistics
-		daily_statistics_len = len(self.local.db.daily_statistics)
-		if daily_statistics_len > 365:
-			for i in range(365, daily_statistics_len):
-				i_str = str(i)
-				del self.local.db.daily_statistics[i_str]
+		if len(daily_statistics) > 365:
+			for day in list(daily_statistics):
+				if int(day) <= days_since_epoch - 365:
+					del daily_statistics[day]
 	#end define
 
 	def get_days_since_epoch(self):
